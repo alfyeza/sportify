@@ -49,7 +49,9 @@ function mapLapangan(row) {
     id: row.id,
     ownerId: row.owner_id,
     nama: row.nama,
-    kategori: Array.isArray(row.kategori) ? row.kategori : [row.kategori].filter(Boolean),
+    kategori: Array.isArray(row.kategori)
+      ? row.kategori
+      : [row.kategori].filter(Boolean),
     lokasi: row.lokasi,
     alamat: row.alamat,
     deskripsi: row.deskripsi || "",
@@ -75,6 +77,7 @@ function mapBooking(row) {
     dibatalkan: "Cancelled",
     ditolak: "Rejected",
   };
+
   const paymentMap = {
     belum_bayar: "Pending",
     menunggu_pembayaran: "Pending",
@@ -86,6 +89,7 @@ function mapBooking(row) {
 
   const jamFormatted = `${(row.jam_mulai || "").slice(0, 5)} - ${(row.jam_selesai || "").slice(0, 5)}`;
   const namaTempat = row.lapangan?.nama || "Lapangan Olahraga";
+
   const namaKategori = Array.isArray(row.lapangan?.kategori)
     ? row.lapangan.kategori.join(", ")
     : row.lapangan?.kategori || "Olahraga";
@@ -125,13 +129,18 @@ function mapBooking(row) {
     createdAt: row.created_at,
   };
 }
+
 export async function getBuktiBayarSignedUrl(pathOrUrl, expiresIn = 60) {
   if (!pathOrUrl) return null;
+
   if (typeof pathOrUrl === "string" && pathOrUrl.startsWith("http")) {
     return pathOrUrl;
   }
 
-  const bucket = pathOrUrl.includes("/") ? pathOrUrl.split("/")[0] : "bukti-pembayaran";
+  const bucket = pathOrUrl.includes("/")
+    ? pathOrUrl.split("/")[0]
+    : "bukti-pembayaran";
+
   const objectPath = pathOrUrl.includes("/")
     ? pathOrUrl.split("/").slice(1).join("/")
     : pathOrUrl;
@@ -147,15 +156,22 @@ export async function getBuktiBayarSignedUrl(pathOrUrl, expiresIn = 60) {
 
   return data?.signedUrl || null;
 }
+
 function validateKategori(kategori) {
   const list = Array.isArray(kategori) ? kategori : [kategori];
+
   if (list.length === 0) {
     throw new Error("Pilih minimal satu kategori olahraga.");
   }
+
   const invalid = list.filter((item) => !KATEGORI_VALID.includes(item));
+
   if (invalid.length > 0) {
-    throw new Error("Kategori olahraga tidak valid. Pilihan: " + KATEGORI_VALID.join(", "));
+    throw new Error(
+      "Kategori olahraga tidak valid. Pilihan: " + KATEGORI_VALID.join(", ")
+    );
   }
+
   return list;
 }
 
@@ -180,7 +196,10 @@ async function getAuthenticatedProfile() {
     return {
       id: user.id,
       email: user.email,
-      full_name: user.user_metadata?.full_name || user.email?.split("@")[0] || "Pengguna",
+      full_name:
+        user.user_metadata?.full_name ||
+        user.email?.split("@")[0] ||
+        "Pengguna",
       phone: user.user_metadata?.phone || "",
       role: user.user_metadata?.role || "penyewa",
     };
@@ -238,6 +257,7 @@ export async function apiRequest(endpoint, options = {}) {
     if (typeof window !== "undefined" && data.session?.access_token) {
       localStorage.setItem("token", data.session.access_token);
     }
+
     syncUserCache(mappedUser);
 
     return {
@@ -259,8 +279,12 @@ export async function apiRequest(endpoint, options = {}) {
     const role = body.role || "penyewa";
 
     if (!fullName) throw new Error("Nama lengkap wajib diisi.");
-    if (!email || !password) throw new Error("Email dan password wajib diisi.");
-    if (password.length < 6) throw new Error("Password minimal 6 karakter.");
+    if (!email || !password) {
+      throw new Error("Email dan password wajib diisi.");
+    }
+    if (password.length < 6) {
+      throw new Error("Password minimal 6 karakter.");
+    }
     if (!["penyewa", "mitra"].includes(role)) {
       throw new Error("Role pengguna tidak valid.");
     }
@@ -292,6 +316,7 @@ export async function apiRequest(endpoint, options = {}) {
     if (typeof window !== "undefined" && data.session?.access_token) {
       localStorage.setItem("token", data.session.access_token);
     }
+
     syncUserCache(mappedUser);
 
     return {
@@ -308,6 +333,7 @@ export async function apiRequest(endpoint, options = {}) {
   if (cleanPath === "/auth/logout" && method === "POST") {
     await supabase.auth.signOut();
     syncUserCache(null);
+
     return { success: true, message: "Logout berhasil." };
   }
 
@@ -317,7 +343,9 @@ export async function apiRequest(endpoint, options = {}) {
   if (cleanPath === "/auth/me" && method === "GET") {
     const profile = await getAuthenticatedProfile();
     const mappedUser = mapProfileToUser(profile);
+
     syncUserCache(mappedUser);
+
     return { success: true, user: mappedUser };
   }
 
@@ -380,6 +408,7 @@ export async function apiRequest(endpoint, options = {}) {
       if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
         throw new Error("Rating harus antara 1 sampai 5.");
       }
+
       if (cerita.length < 20 || cerita.length > 1000) {
         throw new Error("Cerita harus terdiri dari 20 sampai 1000 karakter.");
       }
@@ -418,11 +447,13 @@ export async function apiRequest(endpoint, options = {}) {
       .order("created_at", { ascending: false });
 
     const kategoriFilter = params.get("kategori");
+
     if (kategoriFilter && kategoriFilter !== "Semua") {
       query = query.contains("kategori", [kategoriFilter]);
     }
 
     const searchQuery = params.get("q") || params.get("search");
+
     if (searchQuery && searchQuery.trim()) {
       query = query.or(
         `nama.ilike.%${searchQuery.trim()}%,lokasi.ilike.%${searchQuery.trim()}%,alamat.ilike.%${searchQuery.trim()}%`
@@ -437,6 +468,7 @@ export async function apiRequest(endpoint, options = {}) {
     query = query.range(from, to);
 
     const { data, error, count } = await query;
+
     if (error) throw new Error(error.message);
 
     return {
@@ -450,13 +482,17 @@ export async function apiRequest(endpoint, options = {}) {
 
   if (cleanPath.startsWith("/lapangan/") && method === "GET") {
     const id = cleanPath.replace("/lapangan/", "");
+
     const { data, error } = await supabase
       .from("lapangan")
       .select("*")
       .eq("id", id)
       .single();
 
-    if (error || !data) throw new Error("Lapangan tidak ditemukan.");
+    if (error || !data) {
+      throw new Error("Lapangan tidak ditemukan.");
+    }
+
     return { success: true, data: mapLapangan(data) };
   }
 
@@ -491,6 +527,7 @@ export async function apiRequest(endpoint, options = {}) {
         .eq("lapangan_id", lapanganId)
         .eq("tanggal_main", tanggal)
         .neq("status_pemesanan", "dibatalkan"),
+
       supabase
         .from("blokir_jadwal")
         .select("jam_mulai, jam_selesai, alasan")
@@ -505,6 +542,7 @@ export async function apiRequest(endpoint, options = {}) {
         tipe: "pemesanan",
         keterangan: b.status_pemesanan,
       })),
+
       ...(blocksRes.data || []).map((bl) => ({
         jam_mulai: bl.jam_mulai,
         jam_selesai: bl.jam_selesai,
@@ -525,7 +563,9 @@ export async function apiRequest(endpoint, options = {}) {
     if (method === "GET") {
       let query = supabase
         .from("pemesanan")
-        .select("*, lapangan(nama, lokasi, kategori, harga, foto_url, owner_id), profiles(full_name, email, phone)")
+        .select(
+          "*, lapangan(nama, lokasi, kategori, harga, foto_url, owner_id), profiles(full_name, email, phone)"
+        )
         .order("created_at", { ascending: false });
 
       if (profile.role === "penyewa") {
@@ -535,26 +575,43 @@ export async function apiRequest(endpoint, options = {}) {
           .from("lapangan")
           .select("id")
           .eq("owner_id", profile.id);
+
         const venueIds = (venues || []).map((v) => v.id);
+
         if (venueIds.length === 0) {
           return { success: true, data: [] };
         }
+
         query = query.in("lapangan_id", venueIds);
       }
 
       const { data, error } = await query;
+
       if (error) throw new Error(error.message);
-      return { success: true, data: (data || []).map(mapBooking) };
+
+      return {
+        success: true,
+        data: (data || []).map(mapBooking),
+      };
     }
 
     if (method === "POST") {
       const body = getBody(options);
-      if (!body.lapangan_id || !body.tanggal_main || !body.jam_mulai || !body.jam_selesai) {
-        throw new Error("Data pemesanan belum lengkap (lapangan, tanggal, jam wajib diisi).");
+
+      if (
+        !body.lapangan_id ||
+        !body.tanggal_main ||
+        !body.jam_mulai ||
+        !body.jam_selesai
+      ) {
+        throw new Error(
+          "Data pemesanan belum lengkap (lapangan, tanggal, jam wajib diisi)."
+        );
       }
 
       const durasi = Number(body.durasi_jam) || 1;
       const totalBiaya = Number(body.total_biaya);
+
       if (durasi <= 0 || totalBiaya < 0) {
         throw new Error("Durasi atau total biaya tidak valid.");
       }
@@ -571,10 +628,14 @@ export async function apiRequest(endpoint, options = {}) {
         .limit(1);
 
       if (conflictBooking && conflictBooking.length > 0) {
-        throw new Error("Jadwal bentrok: Lapangan sudah dipesan pada slot waktu tersebut.");
+        throw new Error(
+          "Jadwal bentrok: Lapangan sudah dipesan pada slot waktu tersebut."
+        );
       }
 
-      const kodeBooking = body.kode_booking || `SPT-${Math.floor(100000 + Math.random() * 900000)}`;
+      const kodeBooking =
+        body.kode_booking ||
+        `SPT-${Math.floor(100000 + Math.random() * 900000)}`;
 
       const { data, error } = await supabase
         .from("pemesanan")
@@ -591,20 +652,29 @@ export async function apiRequest(endpoint, options = {}) {
           status_pemesanan: "menunggu",
           status_pembayaran: "belum_bayar",
         })
-        .select("*, lapangan(nama, lokasi, kategori, harga, foto_url), profiles(full_name, email, phone)")
+        .select(
+          "*, lapangan(nama, lokasi, kategori, harga, foto_url), profiles(full_name, email, phone)"
+        )
         .single();
 
       if (error) {
-        if (error.message.includes("Benturan Jadwal") || error.message.includes("conflict")) {
-          throw new Error("Benturan Jadwal: Lapangan tidak tersedia pada jam tersebut.");
+        if (
+          error.message.includes("Benturan Jadwal") ||
+          error.message.includes("conflict")
+        ) {
+          throw new Error(
+            "Benturan Jadwal: Lapangan tidak tersedia pada jam tersebut."
+          );
         }
+
         throw new Error(error.message);
       }
 
       return {
         success: true,
         data: mapBooking(data),
-        message: "Pemesanan berhasil dibuat dan menunggu konfirmasi pengelola.",
+        message:
+          "Pemesanan berhasil dibuat dan menunggu konfirmasi pengelola.",
       };
     }
   }
@@ -616,11 +686,16 @@ export async function apiRequest(endpoint, options = {}) {
     if (method === "GET") {
       const { data, error } = await supabase
         .from("pemesanan")
-        .select("*, lapangan(nama, lokasi, kategori, harga, foto_url), profiles(full_name, email, phone)")
+        .select(
+          "*, lapangan(nama, lokasi, kategori, harga, foto_url), profiles(full_name, email, phone)"
+        )
         .eq("id", bookingId)
         .single();
 
-      if (error || !data) throw new Error("Data pemesanan tidak ditemukan.");
+      if (error || !data) {
+        throw new Error("Data pemesanan tidak ditemukan.");
+      }
+
       return { success: true, data: mapBooking(data) };
     }
 
@@ -629,30 +704,47 @@ export async function apiRequest(endpoint, options = {}) {
       const allowedUpdates = {};
 
       if (profile.role === "penyewa") {
-        if (body.status_pemesanan === "dibatalkan" || body.action === "cancel") {
+        if (
+          body.status_pemesanan === "dibatalkan" ||
+          body.action === "cancel"
+        ) {
           allowedUpdates.status_pemesanan = "dibatalkan";
           allowedUpdates.status_pembayaran = "dibatalkan";
         }
+
         if (body.bukti_bayar_path) {
           allowedUpdates.bukti_bayar_path = body.bukti_bayar_path;
           allowedUpdates.status_pembayaran = "menunggu_verifikasi";
         }
       } else {
-        if (body.status_pemesanan) allowedUpdates.status_pemesanan = body.status_pemesanan;
-        if (body.status_pembayaran) allowedUpdates.status_pembayaran = body.status_pembayaran;
-        if (body.bukti_bayar_path) allowedUpdates.bukti_bayar_path = body.bukti_bayar_path;
+        if (body.status_pemesanan) {
+          allowedUpdates.status_pemesanan = body.status_pemesanan;
+        }
+
+        if (body.status_pembayaran) {
+          allowedUpdates.status_pembayaran = body.status_pembayaran;
+        }
+
+        if (body.bukti_bayar_path) {
+          allowedUpdates.bukti_bayar_path = body.bukti_bayar_path;
+        }
       }
 
       const { data, error } = await supabase
         .from("pemesanan")
         .update(allowedUpdates)
         .eq("id", bookingId)
-        .select("*, lapangan(nama, lokasi, kategori, harga, foto_url), profiles(full_name, email, phone)")
+        .select(
+          "*, lapangan(nama, lokasi, kategori, harga, foto_url), profiles(full_name, email, phone)"
+        )
         .maybeSingle();
 
       if (error) throw new Error(error.message);
+
       if (!data) {
-        throw new Error("Gagal memperbarui pesanan. Pastikan kebijakan akses database (RLS) sudah dijalankan.");
+        throw new Error(
+          "Gagal memperbarui pesanan. Pastikan kebijakan akses database (RLS) sudah dijalankan."
+        );
       }
 
       return {
@@ -668,11 +760,15 @@ export async function apiRequest(endpoint, options = {}) {
   // -----------------------------------------------------
   if (cleanPath === "/mitra/dashboard" && method === "GET") {
     const profile = await getAuthenticatedProfile();
+
     if (!["mitra", "admin"].includes(profile.role)) {
-      throw new Error("Akses ditolak. Fitur ini hanya untuk Pengelola/Mitra.");
+      throw new Error(
+        "Akses ditolak. Fitur ini hanya untuk Pengelola/Mitra."
+      );
     }
 
     let venueQuery = supabase.from("lapangan").select("id");
+
     if (profile.role !== "admin") {
       venueQuery = venueQuery.eq("owner_id", profile.id);
     }
@@ -682,7 +778,9 @@ export async function apiRequest(endpoint, options = {}) {
 
     let bookingQuery = supabase
       .from("pemesanan")
-      .select("*, lapangan(nama, lokasi, kategori, harga), profiles(full_name, email, phone)")
+      .select(
+        "*, lapangan(nama, lokasi, kategori, harga), profiles(full_name, email, phone)"
+      )
       .order("created_at", { ascending: false });
 
     if (profile.role !== "admin") {
@@ -708,10 +806,12 @@ export async function apiRequest(endpoint, options = {}) {
     }
 
     const { data: allBookings, error: bErr } = await bookingQuery;
+
     if (bErr) throw new Error(bErr.message);
 
     const bookings = allBookings || [];
     const todayStr = new Date().toISOString().split("T")[0];
+
     let totalPendapatan = 0;
     let totalBookingHariIni = 0;
     let pendingCount = 0;
@@ -720,13 +820,23 @@ export async function apiRequest(endpoint, options = {}) {
 
     bookings.forEach((b) => {
       const biaya = Number(b.total_biaya) || 0;
-      if (b.status_pembayaran === "lunas" || b.status_pemesanan === "selesai" || b.status_pemesanan === "dikonfirmasi") {
+
+      if (
+        b.status_pembayaran === "lunas" ||
+        b.status_pemesanan === "selesai" ||
+        b.status_pemesanan === "dikonfirmasi"
+      ) {
         totalPendapatan += biaya;
       }
+
       if (b.tanggal_main === todayStr) {
         totalBookingHariIni++;
       }
-      if (b.status_pemesanan === "menunggu" || b.status_pemesanan === "menunggu_konfirmasi") {
+
+      if (
+        b.status_pemesanan === "menunggu" ||
+        b.status_pemesanan === "menunggu_konfirmasi"
+      ) {
         pendingCount++;
       } else if (b.status_pemesanan === "dikonfirmasi") {
         confirmedCount++;
@@ -760,8 +870,11 @@ export async function apiRequest(endpoint, options = {}) {
     cleanPath.startsWith("/mitra/lapangan/")
   ) {
     const profile = await getAuthenticatedProfile();
+
     if (!["mitra", "admin"].includes(profile.role)) {
-      throw new Error("Akses ditolak. Fitur ini hanya untuk Pengelola/Mitra.");
+      throw new Error(
+        "Akses ditolak. Fitur ini hanya untuk Pengelola/Mitra."
+      );
     }
 
     if (cleanPath === "/mitra/lapangan" && method === "GET") {
@@ -775,7 +888,9 @@ export async function apiRequest(endpoint, options = {}) {
       }
 
       const { data, error } = await query;
+
       if (error) throw new Error(error.message);
+
       return {
         success: true,
         data: (data || []).map(mapLapangan),
@@ -785,17 +900,28 @@ export async function apiRequest(endpoint, options = {}) {
 
     if (cleanPath === "/mitra/lapangan" && method === "POST") {
       const body = getBody(options);
-      if (!body.nama?.trim()) throw new Error("Nama venue wajib diisi.");
-      if (!body.lokasi?.trim()) throw new Error("Lokasi wajib diisi.");
-      if (!body.alamat?.trim()) throw new Error("Alamat lengkap wajib diisi.");
+
+      if (!body.nama?.trim()) {
+        throw new Error("Nama venue wajib diisi.");
+      }
+
+      if (!body.lokasi?.trim()) {
+        throw new Error("Lokasi wajib diisi.");
+      }
+
+      if (!body.alamat?.trim()) {
+        throw new Error("Alamat lengkap wajib diisi.");
+      }
 
       const kategori = validateKategori(body.kategori);
       const harga = Number(body.harga);
+
       if (!Number.isFinite(harga) || harga <= 0) {
         throw new Error("Harga per sesi harus lebih dari 0.");
       }
 
-      const initialStatus = profile.role === "admin" ? "aktif" : "menunggu_verifikasi";
+      const initialStatus =
+        profile.role === "admin" ? "aktif" : "menunggu_verifikasi";
 
       const { data, error } = await supabase
         .from("lapangan")
@@ -810,13 +936,17 @@ export async function apiRequest(endpoint, options = {}) {
           harga,
           jam_buka: body.jamBuka || "08:00",
           jam_tutup: body.jamTutup || "22:00",
-          foto_url: body.fotoUrl || body.gambar || "/images/lapangan/default.jpg",
+          foto_url:
+            body.fotoUrl ||
+            body.gambar ||
+            "/images/lapangan/default.jpg",
           status: initialStatus,
         })
         .select()
         .single();
 
       if (error) throw new Error(error.message);
+
       return {
         success: true,
         data: mapLapangan(data),
@@ -836,7 +966,10 @@ export async function apiRequest(endpoint, options = {}) {
         .eq("id", venueId)
         .single();
 
-      if (error || !data) throw new Error("Lapangan tidak ditemukan.");
+      if (error || !data) {
+        throw new Error("Lapangan tidak ditemukan.");
+      }
+
       return { success: true, data: mapLapangan(data) };
     }
 
@@ -850,23 +983,38 @@ export async function apiRequest(endpoint, options = {}) {
       if (body.deskripsi !== undefined) updates.deskripsi = body.deskripsi;
       if (body.fasilitas !== undefined) updates.fasilitas = body.fasilitas;
       if (body.fotoUrl !== undefined) updates.foto_url = body.fotoUrl;
-      if (body.gambar !== undefined && !body.fotoUrl) updates.foto_url = body.gambar;
+
+      if (body.gambar !== undefined && !body.fotoUrl) {
+        updates.foto_url = body.gambar;
+      }
+
       if (body.jamBuka !== undefined) updates.jam_buka = body.jamBuka;
       if (body.jamTutup !== undefined) updates.jam_tutup = body.jamTutup;
 
       if (body.status !== undefined) {
-        if (["aktif", "ditolak", "menunggu_verifikasi"].includes(body.status) && profile.role !== "admin") {
-          throw new Error("Hanya Administrator yang dapat mengubah status verifikasi lapangan.");
+        if (
+          ["aktif", "ditolak", "menunggu_verifikasi"].includes(body.status) &&
+          profile.role !== "admin"
+        ) {
+          throw new Error(
+            "Hanya Administrator yang dapat mengubah status verifikasi lapangan."
+          );
         }
+
         updates.status = body.status;
       }
 
-      if (body.kategori !== undefined) updates.kategori = validateKategori(body.kategori);
+      if (body.kategori !== undefined) {
+        updates.kategori = validateKategori(body.kategori);
+      }
+
       if (body.harga !== undefined) {
         const harga = Number(body.harga);
+
         if (!Number.isFinite(harga) || harga <= 0) {
           throw new Error("Harga per sesi harus lebih dari 0.");
         }
+
         updates.harga = harga;
       }
 
@@ -878,8 +1026,11 @@ export async function apiRequest(endpoint, options = {}) {
         .maybeSingle();
 
       if (error) throw new Error(error.message);
+
       if (!data) {
-        throw new Error("Gagal memperbarui lapangan. Pastikan kebijakan akses database (RLS) sudah dijalankan.");
+        throw new Error(
+          "Gagal memperbarui lapangan. Pastikan kebijakan akses database (RLS) sudah dijalankan."
+        );
       }
 
       return {
@@ -896,6 +1047,7 @@ export async function apiRequest(endpoint, options = {}) {
         .eq("id", venueId);
 
       if (error) throw new Error(error.message);
+
       return {
         success: true,
         message: "Lapangan berhasil dihapus.",
@@ -911,8 +1063,11 @@ export async function apiRequest(endpoint, options = {}) {
     cleanPath.startsWith("/mitra/blokir-jadwal/")
   ) {
     const profile = await getAuthenticatedProfile();
+
     if (!["mitra", "admin"].includes(profile.role)) {
-      throw new Error("Akses ditolak. Fitur ini hanya untuk Pengelola/Mitra.");
+      throw new Error(
+        "Akses ditolak. Fitur ini hanya untuk Pengelola/Mitra."
+      );
     }
 
     if (cleanPath === "/mitra/blokir-jadwal" && method === "GET") {
@@ -922,12 +1077,20 @@ export async function apiRequest(endpoint, options = {}) {
         .order("tanggal", { ascending: true });
 
       if (error) throw new Error(error.message);
+
       return { success: true, data: data || [] };
     }
 
     if (cleanPath === "/mitra/blokir-jadwal" && method === "POST") {
       const body = getBody(options);
-      if (!body.lapangan_id || !body.tanggal || !body.jam_mulai || !body.jam_selesai || !body.alasan) {
+
+      if (
+        !body.lapangan_id ||
+        !body.tanggal ||
+        !body.jam_mulai ||
+        !body.jam_selesai ||
+        !body.alasan
+      ) {
         throw new Error("Semua kolom blokir jadwal wajib diisi.");
       }
 
@@ -945,6 +1108,7 @@ export async function apiRequest(endpoint, options = {}) {
         .single();
 
       if (error) throw new Error(error.message);
+
       return {
         success: true,
         data,
@@ -954,13 +1118,18 @@ export async function apiRequest(endpoint, options = {}) {
 
     if (method === "DELETE") {
       const blokirId = cleanPath.replace("/mitra/blokir-jadwal/", "");
+
       const { error } = await supabase
         .from("blokir_jadwal")
         .delete()
         .eq("id", blokirId);
 
       if (error) throw new Error(error.message);
-      return { success: true, message: "Blokir jadwal berhasil dihapus." };
+
+      return {
+        success: true,
+        message: "Blokir jadwal berhasil dihapus.",
+      };
     }
   }
 
@@ -974,21 +1143,33 @@ export async function apiRequest(endpoint, options = {}) {
     cleanPath.startsWith("/mitra/pencairan/")
   ) {
     const profile = await getAuthenticatedProfile();
+
     if (!["mitra", "admin"].includes(profile.role)) {
-      throw new Error("Akses ditolak. Fitur ini hanya untuk Pengelola/Mitra.");
+      throw new Error(
+        "Akses ditolak. Fitur ini hanya untuk Pengelola/Mitra."
+      );
     }
 
     if (method === "GET") {
       let venueQuery = supabase.from("lapangan").select("id");
+
       if (profile.role !== "admin") {
         venueQuery = venueQuery.eq("owner_id", profile.id);
       }
-      const { data: venues } = await venueQuery;
+
+      const { data: venues, error: venueError } = await venueQuery;
+
+      if (venueError) {
+        throw new Error(venueError.message);
+      }
+
       const venueIds = (venues || []).map((v) => v.id);
 
       let bookingQuery = supabase
         .from("pemesanan")
-        .select("*, lapangan(nama, lokasi, kategori, harga), profiles(full_name, email, phone)")
+        .select(
+          "*, lapangan(nama, lokasi, kategori, harga), profiles(full_name, email, phone)"
+        )
         .order("created_at", { ascending: false });
 
       if (profile.role !== "admin") {
@@ -999,16 +1180,41 @@ export async function apiRequest(endpoint, options = {}) {
         }
       }
 
-      const bookingsRes = bookingQuery ? await bookingQuery : { data: [], error: null };
-      if (bookingsRes.error) throw new Error(bookingsRes.error.message);
+      const bookingsRes = bookingQuery
+        ? await bookingQuery
+        : { data: [], error: null };
+
+      if (bookingsRes.error) {
+        throw new Error(bookingsRes.error.message);
+      }
 
       let pencairanQuery = supabase
         .from("pencairan_dana")
         .select("*, profiles:mitra_id(full_name, email)")
         .order("created_at", { ascending: false });
 
-      if (error) throw new Error(error.message);
-      return { success: true, data: data || [] };
+      if (profile.role !== "admin") {
+        pencairanQuery = pencairanQuery.eq("mitra_id", profile.id);
+      }
+
+      const {
+        data: pencairanData,
+        error: pencairanError,
+      } = await pencairanQuery;
+
+      if (pencairanError) {
+        throw new Error(pencairanError.message);
+      }
+
+      return {
+        success: true,
+        data: {
+          pemesanan: (bookingsRes.data || []).map(mapBooking),
+          pencairan: pencairanData || [],
+        },
+      };
     }
   }
+
+  throw new Error(`Endpoint ${cleanPath} tidak ditemukan.`);
 }
