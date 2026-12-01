@@ -8,10 +8,13 @@ Dokumentasi ini dibuat untuk memandu tim backend dan pengujian sistem persewaan 
 
 Gunakan akun berikut untuk login dan menguji hak akses role pada aplikasi:
 
-| Role | Email | Password | Hak Akses Utama |
+| Role | Email | Password (`login/page.js`) | Hak Akses Utama |
 | :--- | :--- | :--- | :--- |
-| **Mitra / Pengelola** | `mitra@sportify.test` | `Sportify123!` | Dashboard mitra, tambah/edit lapangan, blokir slot jadwal, verifikasi pemesanan & pembayaran, rekap sewa |
-| **Penyewa (User)** | `penyewa@sportify.test` | `Sportify123!` | Melihat katalog, cek ketersediaan slot, membuat pemesanan, upload bukti bayar, membatalkan pesanan sendiri |
+| **Admin** | `admin@sportify.test` | `123456` | Verifikasi lapangan mitra, kelola seluruh pemesanan, dan proses pencairan dana |
+| **Mitra / Pengelola** | `mitra@sportify.test` | `123456` | Dashboard mitra, tambah/edit lapangan, blokir slot jadwal, verifikasi pemesanan & pembayaran, rekap sewa |
+| **Penyewa (User)** | `penyewa@sportify.test` | `123456` | Melihat katalog, cek ketersediaan slot, membuat pemesanan, bayar via Midtrans, membatalkan pesanan sendiri |
+
+> Catatan: Pada skrip seed lama mungkin tertulis password `Sportify123!`. Pastikan password di Supabase Auth sama dengan yang ada pada tombol login cepat di `src/app/login/page.js`.
 
 ---
 

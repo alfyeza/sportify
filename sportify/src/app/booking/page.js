@@ -8,6 +8,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useLanguage } from "@/components/LanguageProvider";
 import { apiRequest } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 
 function generateBookingId() {
   return "SPT-" + Math.floor(100000 + Math.random() * 900000);
@@ -85,13 +86,27 @@ function BookingContent() {
     fetchLapangans();
   }, []);
 
-  const dbLapanganId = UUID_MAP[rawLapanganId] || rawLapanganId;
-
-  const lapangan = sumberLapangan.find(
-    (item) =>
-      String(item.id) === String(dbLapanganId) ||
-      String(item.id) === String(rawLapanganId)
+  const mappedLapanganId = UUID_MAP[rawLapanganId] || rawLapanganId;
+  const staticMatch = daftarLapangan.find(
+    (item) => String(item.id) === String(rawLapanganId)
   );
+
+  const lapangan =
+    sumberLapangan.find(
+      (item) =>
+        String(item.id) === String(mappedLapanganId) ||
+        String(item.id) === String(rawLapanganId)
+    ) ||
+    (staticMatch
+      ? sumberLapangan.find(
+          (item) =>
+            item.nama?.toLowerCase() === staticMatch.nama?.toLowerCase()
+        ) || staticMatch
+      : null);
+
+  const dbLapanganId =
+    (lapangan && String(lapangan.id).includes("-") ? String(lapangan.id) : null) ||
+    mappedLapanganId;
 
   const [namaPemesan, setNamaPemesan] = useState("");
   const [emailPemesan, setEmailPemesan] = useState("");
@@ -177,7 +192,8 @@ function BookingContent() {
   const hitungJamSelesai = (jamMulai, totalDurasi) => {
     if (!jamMulai) return "-";
     const [jamAwal] = jamMulai.split(":").map(Number);
-    const jamAkhir = (jamAwal + totalDurasi) % 24;
+    const jamAkhir = jamAwal + totalDurasi;
+    if (jamAkhir > 24) return "24:00";
     return `${String(jamAkhir).padStart(2, "0")}:00`;
   };
 
@@ -227,41 +243,39 @@ function BookingContent() {
       let bookingId = generateBookingId();
       let dbRecordId = null;
 
-      // 1. Simpan pemesanan ke Supabase
-      try {
-        const formattedJamMulai = jam.length === 5 ? `${jam}:00` : jam;
-        const formattedJamSelesai = jamSelesai.length === 5 ? `${jamSelesai}:00` : jamSelesai;
+      // 1. Simpan pemesanan ke Supabase (wajib berhasil agar tercatat di database)
+      const formattedJamMulai = jam.length === 5 ? `${jam}:00` : jam;
+      const formattedJamSelesai = jamSelesai.length === 5 ? `${jamSelesai}:00` : jamSelesai;
 
-        const apiRes = await apiRequest("/booking", {
-          method: "POST",
-          body: JSON.stringify({
-            lapangan_id: dbLapanganId,
-            tanggal_main: tanggal,
-            jam_mulai: formattedJamMulai,
-            jam_selesai: formattedJamSelesai,
-            durasi_jam: durasi,
-            total_biaya: totalHarga,
-            catatan: `Unit: ${unit}. Metode: ${metodePembayaran.toUpperCase()}. Pemesan: ${namaPemesan.trim()}`,
-          }),
-        });
-
-        if (apiRes.success && apiRes.data) {
-          dbRecordId = apiRes.data.id;
-          bookingId = apiRes.data.kodeBooking || apiRes.data.bookingId || bookingId;
-        }
-      } catch (backendError) {
-        if (
-          backendError.message.includes("Benturan") ||
-          backendError.message.includes("bentrok") ||
-          backendError.message.includes("sudah dipesan") ||
-          backendError.message.includes("diblokir")
-        ) {
-          setErrorMessage(backendError.message);
-          setIsSubmitting(false);
-          return;
-        }
-        console.warn("Sinkronisasi Supabase:", backendError.message);
+      if (formattedJamSelesai <= formattedJamMulai) {
+        setErrorMessage(
+          isEnglish
+            ? "Selected duration exceeds operating hours."
+            : "Durasi bermain melebihi batas jam operasional hari tersebut."
+        );
+        setIsSubmitting(false);
+        return;
       }
+
+      const apiRes = await apiRequest("/booking", {
+        method: "POST",
+        body: JSON.stringify({
+          lapangan_id: dbLapanganId,
+          tanggal_main: tanggal,
+          jam_mulai: formattedJamMulai,
+          jam_selesai: formattedJamSelesai,
+          durasi_jam: durasi,
+          total_biaya: totalHarga,
+          catatan: `Unit: ${unit}. Metode: ${metodePembayaran.toUpperCase()}. Pemesan: ${namaPemesan.trim()}`,
+        }),
+      });
+
+      if (!apiRes.success || !apiRes.data) {
+        throw new Error(apiRes.message || "Gagal menyimpan pemesanan ke database.");
+      }
+
+      dbRecordId = apiRes.data.id;
+      bookingId = apiRes.data.kodeBooking || apiRes.data.bookingId || bookingId;
 
       const kategoriUtama = Array.isArray(lapangan.kategori)
         ? lapangan.kategori[0]
@@ -292,10 +306,17 @@ function BookingContent() {
 
       // 2. Jika bukan COD (Bayar di Tempat), buka Midtrans Snap
       if (metodePembayaran !== "cod") {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData?.session?.access_token || token;
+
         const midtransRes = await fetch("/api/midtrans", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
           body: JSON.stringify({
+            bookingId: dbRecordId,
             orderId: bookingId,
             grossAmount: totalHarga,
             customerDetails: {
@@ -324,27 +345,39 @@ function BookingContent() {
         setIsSubmitting(false);
 
         snap.pay(midtransData.token, {
-          onSuccess: async () => {
-            if (dbRecordId) {
-              try {
-                await apiRequest(`/booking/${dbRecordId}`, {
-                  method: "PATCH",
-                  body: JSON.stringify({
-                    status_pembayaran: "lunas",
-                    status_pemesanan: "dikonfirmasi",
-                  }),
-                });
-              } catch (err) {
-                console.warn("Gagal update status lunas ke Supabase:", err.message);
+          onSuccess: async (result) => {
+            try {
+              const verifyRes = await fetch("/api/midtrans/verify", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({
+                  midtransOrderId: result?.order_id,
+                  bookingId: dbRecordId,
+                }),
+              });
+
+              const verifyData = await verifyRes.json();
+              if (!verifyRes.ok || !verifyData.success) {
+                throw new Error(verifyData?.message || "Verifikasi pembayaran Midtrans gagal.");
               }
+
+              const paidBooking = {
+                ...baseBooking,
+                statusBooking: "Confirmed",
+                statusPembayaran: "Paid",
+              };
+              simpanKeLocalStorage(paidBooking);
+              setBookingSuccess(paidBooking);
+            } catch (err) {
+              setErrorMessage(
+                err.message ||
+                  "Pembayaran diterima Midtrans, tetapi gagal sinkron ke database. Cek Riwayat Booking."
+              );
+              setBookingSuccess(baseBooking);
             }
-            const paidBooking = {
-              ...baseBooking,
-              statusBooking: "Confirmed",
-              statusPembayaran: "Paid",
-            };
-            simpanKeLocalStorage(paidBooking);
-            setBookingSuccess(paidBooking);
           },
           onPending: () => {
             setBookingSuccess(baseBooking);

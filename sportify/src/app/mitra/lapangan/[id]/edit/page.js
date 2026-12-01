@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, uploadBerkas } from "@/lib/api";
 
 const kategoriOptions = [
     "Padel",
@@ -122,6 +122,27 @@ export default function EditLapanganPage() {
     // =========================================
 
     useEffect(() => {
+        const token = localStorage.getItem("token");
+        if (!token) {
+            router.replace(`/login?redirect=%2Fmitra%2Flapangan%2F${encodeURIComponent(id || "")}%2Fedit`);
+            return;
+        }
+        let user = {};
+        try {
+            user = JSON.parse(localStorage.getItem("sportify_user") || "{}");
+        } catch {
+            user = {};
+        }
+        const role = (
+            user.role ||
+            localStorage.getItem("sportify_role") ||
+            ""
+        ).toLowerCase();
+        if (role && !["mitra", "pemilik", "owner", "admin"].includes(role)) {
+            router.replace("/profile");
+            return;
+        }
+
         const fetchLapangan = async () => {
             try {
                 const result = await apiRequest(
@@ -209,7 +230,7 @@ export default function EditLapanganPage() {
         if (id) {
             fetchLapangan();
         }
-    }, [id]);
+    }, [id, router]);
 
     // =========================================
     // HANDLE INPUT VENUE
@@ -387,7 +408,7 @@ export default function EditLapanganPage() {
     // HANDLE FOTO UNIT
     // =========================================
 
-    const handleUnitPhoto = (index, file) => {
+    const handleUnitPhoto = async (index, file) => {
         if (!file) return;
 
         if (!file.type.startsWith("image/")) {
@@ -400,23 +421,13 @@ export default function EditLapanganPage() {
             return;
         }
 
-        const reader = new FileReader();
-
-        reader.onloadend = () => {
-            handleUnitChange(
-                index,
-                "gambar",
-                reader.result
-            );
-        };
-
-        reader.onerror = () => {
-            setError("Gagal membaca foto unit.");
-        };
-
-        reader.readAsDataURL(file);
-
-        setError("");
+        try {
+            setError("");
+            const publicUrl = await uploadBerkas(file, "foto-lapangan");
+            handleUnitChange(index, "gambar", publicUrl);
+        } catch (err) {
+            setError(err.message || "Gagal mengunggah foto unit ke penyimpanan.");
+        }
     };
 
     // =========================================

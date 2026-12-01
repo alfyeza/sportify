@@ -115,7 +115,7 @@ export default function DetailLapanganMitraPage() {
                         <div className="overflow-hidden rounded-3xl border border-white/70 bg-white/80 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04]">
                             <div className="relative h-64 w-full bg-[#FFF4ED] dark:bg-green-900/20 sm:h-80">
                                 <img
-                                    src={venue.fotoUrl || venue.gambar || "/images/lapangan/default.jpg"}
+                                    src={venue.fotoUrl || venue.gambar || "/images/lapangan/padel/padel01/padel1.jpeg"}
                                     alt={venue.nama}
                                     className="h-full w-full object-cover"
                                 />

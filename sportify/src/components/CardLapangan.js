@@ -37,7 +37,7 @@ export default function CardLapangan({
       {/* FOTO LAPANGAN */}
       <div className="relative h-48 sm:h-56 w-full overflow-hidden">
         <Image
-          src={gambar}
+          src={gambar || "/images/lapangan/padel/padel01/padel1.jpeg"}
           alt={nama}
           fill
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"

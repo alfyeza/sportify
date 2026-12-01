@@ -29,12 +29,15 @@ const pilihanHarga = [
   { value: "diatas150k", label: "> Rp150rb", labelEn: "> Rp150k" },
 ];
 
+const ITEMS_PER_PAGE = 6;
+
 function KontenHalamanLapangan() {
   const [liveLapangans, setLiveLapangans] = useState([]);
   const [pencarian, setPencarian] = useState("");
   const [kategoriPilihan, setKategoriPilihan] = useState(null);
   const [urutan, setUrutan] = useState("rekomendasi");
   const [filterHarga, setFilterHarga] = useState("semua");
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     async function fetchLapangans() {
@@ -70,7 +73,12 @@ function KontenHalamanLapangan() {
     setKategoriPilihan("Semua");
     setUrutan("rekomendasi");
     setFilterHarga("semua");
+    setCurrentPage(1);
   };
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [pencarian, kategoriAktif, filterHarga, urutan]);
 
   const isFiltered =
     pencarian.trim() !== "" ||
@@ -133,6 +141,13 @@ function KontenHalamanLapangan() {
 
       return 0;
     });
+
+  const totalPages = Math.max(1, Math.ceil(hasilFilter.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedLapangan = hasilFilter.slice(
+    (safePage - 1) * ITEMS_PER_PAGE,
+    safePage * ITEMS_PER_PAGE
+  );
 
   const jumlahKategori = (kategori) => {
     if (kategori === "Semua") {
@@ -458,19 +473,81 @@ function KontenHalamanLapangan() {
 
           {/* HASIL LAPANGAN */}
           {hasilFilter.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 lg:gap-8">
-              {hasilFilter.map((lapangan, index) => (
-                <div
-                  key={lapangan.id}
-                  className="sportify-catalog-card"
-                  style={{
-                    animationDelay: `${Math.min(index * 90, 900)}ms`,
-                  }}
-                >
-                  <CardLapangan {...lapangan} />
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 lg:gap-8">
+                {paginatedLapangan.map((lapangan, index) => (
+                  <div
+                    key={lapangan.id}
+                    className="sportify-catalog-card"
+                    style={{
+                      animationDelay: `${Math.min(index * 90, 900)}ms`,
+                    }}
+                  >
+                    <CardLapangan {...lapangan} />
+                  </div>
+                ))}
+              </div>
+
+              {totalPages > 1 && (
+                <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:border-primary hover:text-primary disabled:opacity-40"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      borderColor: "var(--border-main)",
+                      color: "var(--text-main)",
+                    }}
+                  >
+                    &lt; {isEnglish ? "Prev" : "Sebelumnya"}
+                  </button>
+
+                  {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                    (pageNum) => (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        onClick={() => setCurrentPage(pageNum)}
+                        className={`h-10 min-w-10 rounded-xl border px-3 text-sm font-bold transition ${
+                          pageNum === safePage
+                            ? "border-primary bg-primary text-white shadow-md shadow-primary/20"
+                            : "hover:border-primary hover:text-primary"
+                        }`}
+                        style={
+                          pageNum !== safePage
+                            ? {
+                                backgroundColor: "var(--bg-card)",
+                                borderColor: "var(--border-main)",
+                                color: "var(--text-secondary)",
+                              }
+                            : {}
+                        }
+                      >
+                        {pageNum}
+                      </button>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() =>
+                      setCurrentPage((p) => Math.min(totalPages, p + 1))
+                    }
+                    className="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:border-primary hover:text-primary disabled:opacity-40"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      borderColor: "var(--border-main)",
+                      color: "var(--text-main)",
+                    }}
+                  >
+                    {isEnglish ? "Next" : "Berikutnya"} &gt;
+                  </button>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           ) : (
             <div className="liquid-empty-state text-center py-14 sm:py-16 px-5 sportify-empty-animation">
               <div

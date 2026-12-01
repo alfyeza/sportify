@@ -30,7 +30,7 @@ export default function CeritaPenggunaPage() {
             const data = response.data || [];
 
             setCerita(
-                data.filter((item) => item.status === "approved")
+                data.filter((item) => !item.status || item.status === "approved")
             );
         } catch (err) {
             setError(err.message || "Gagal mengambil cerita pengguna.");

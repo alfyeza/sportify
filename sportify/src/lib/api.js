@@ -57,8 +57,8 @@ function mapLapangan(row) {
     harga: Number(row.harga),
     jamBuka: row.jam_buka,
     jamTutup: row.jam_tutup,
-    fotoUrl: row.foto_url || "/images/lapangan/default.jpg",
-    gambar: row.foto_url || "/images/lapangan/default.jpg",
+    fotoUrl: row.foto_url || "/images/lapangan/padel/padel01/padel1.jpeg",
+    gambar: row.foto_url || "/images/lapangan/padel/padel01/padel1.jpeg",
     fotoDetail: Array.isArray(row.foto_detail) ? row.foto_detail : [],
     status: row.status,
     tanggalDibuat: row.created_at,
@@ -125,28 +125,7 @@ function mapBooking(row) {
     createdAt: row.created_at,
   };
 }
-export async function getBuktiBayarSignedUrl(pathOrUrl, expiresIn = 60) {
-  if (!pathOrUrl) return null;
-  if (typeof pathOrUrl === "string" && pathOrUrl.startsWith("http")) {
-    return pathOrUrl;
-  }
 
-  const bucket = pathOrUrl.includes("/") ? pathOrUrl.split("/")[0] : "bukti-pembayaran";
-  const objectPath = pathOrUrl.includes("/")
-    ? pathOrUrl.split("/").slice(1).join("/")
-    : pathOrUrl;
-
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(objectPath, expiresIn);
-
-  if (error) {
-    console.error("Gagal membuat signed URL bukti bayar:", error.message);
-    return null;
-  }
-
-  return data?.signedUrl || null;
-}
 function validateKategori(kategori) {
   const list = Array.isArray(kategori) ? kategori : [kategori];
   if (list.length === 0) {
@@ -810,7 +789,7 @@ export async function apiRequest(endpoint, options = {}) {
           harga,
           jam_buka: body.jamBuka || "08:00",
           jam_tutup: body.jamTutup || "22:00",
-          foto_url: body.fotoUrl || body.gambar || "/images/lapangan/default.jpg",
+          foto_url: body.fotoUrl || body.gambar || "/images/lapangan/padel/padel01/padel1.jpeg",
           status: initialStatus,
         })
         .select()
@@ -1007,8 +986,175 @@ export async function apiRequest(endpoint, options = {}) {
         .select("*, profiles:mitra_id(full_name, email)")
         .order("created_at", { ascending: false });
 
+      if (profile.role !== "admin") {
+        pencairanQuery = pencairanQuery.eq("mitra_id", profile.id);
+      }
+
+      const pencairanRes = await pencairanQuery;
+      const riwayatPencairan = pencairanRes.error ? [] : pencairanRes.data || [];
+
+      const validBookings = (bookingsRes.data || []).filter(
+        (b) =>
+          b.status_pembayaran === "lunas" ||
+          b.status_pemesanan === "selesai" ||
+          b.status_pemesanan === "dikonfirmasi"
+      );
+
+      const totalPendapatan = validBookings.reduce(
+        (sum, b) => sum + (Number(b.total_biaya) || 0),
+        0
+      );
+
+      const totalDicairkan = riwayatPencairan
+        .filter((p) => p.status !== "ditolak")
+        .reduce((sum, p) => sum + (Number(p.jumlah) || 0), 0);
+
+      const saldoTersedia = Math.max(0, totalPendapatan - totalDicairkan);
+
+      return {
+        success: true,
+        data: {
+          ringkasan: {
+            totalPendapatan,
+            totalDicairkan,
+            saldoTersedia,
+          },
+          riwayatTransaksi: validBookings.map(mapBooking),
+          riwayatPencairan,
+        },
+      };
+    }
+
+    if (method === "POST") {
+      const body = getBody(options);
+      const jumlah = Number(body.jumlah);
+      const namaBank = (body.namaBank || body.nama_bank || "").trim();
+      const nomorRekening = (body.nomorRekening || body.nomor_rekening || "").trim();
+      const namaPemilik = (
+        body.namaPemilikRekening ||
+        body.nama_pemilik_rekening ||
+        profile.full_name ||
+        ""
+      ).trim();
+
+      if (!Number.isFinite(jumlah) || jumlah < 50000) {
+        throw new Error("Minimal pengajuan pencairan dana adalah Rp 50.000.");
+      }
+      if (!namaBank || !nomorRekening || !namaPemilik) {
+        throw new Error("Nama bank, nomor rekening, dan nama pemilik rekening wajib diisi.");
+      }
+
+      const { data, error } = await supabase
+        .from("pencairan_dana")
+        .insert({
+          mitra_id: profile.id,
+          jumlah,
+          nama_bank: namaBank,
+          nomor_rekening: nomorRekening,
+          nama_pemilik_rekening: namaPemilik,
+          status: "menunggu_proses",
+          catatan: body.catatan || "",
+        })
+        .select()
+        .single();
+
       if (error) throw new Error(error.message);
-      return { success: true, data: data || [] };
+
+      return {
+        success: true,
+        data,
+        message: "Pengajuan pencairan dana berhasil dikirim.",
+      };
+    }
+
+    if (["PUT", "PATCH"].includes(method)) {
+      if (profile.role !== "admin") {
+        throw new Error("Hanya Administrator yang dapat memproses pencairan dana.");
+      }
+      const pencairanId = cleanPath.replace("/mitra/pencairan/", "").split("/")[0];
+      const body = getBody(options);
+
+      const { data, error } = await supabase
+        .from("pencairan_dana")
+        .update({
+          status: body.status || "selesai",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", pencairanId)
+        .select()
+        .maybeSingle();
+
+      if (error) throw new Error(error.message);
+      return {
+        success: true,
+        data,
+        message: "Status pencairan dana berhasil diperbarui.",
+      };
     }
   }
+
+  throw new Error(`Endpoint ${endpoint} belum tersedia.`);
+}
+
+// =====================================================
+// UPLOAD BERKAS KE SUPABASE STORAGE
+// =====================================================
+export async function uploadBerkas(file, bucketName = "bukti-pembayaran") {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) throw new Error("Silakan login terlebih dahulu.");
+  if (!file) throw new Error("Pilih file terlebih dahulu.");
+
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("Format file harus JPG, PNG, WEBP, atau PDF.");
+  }
+
+  const maxSize = bucketName === "foto-lapangan" ? 5 * 1024 * 1024 : 2 * 1024 * 1024;
+  if (file.size > maxSize) {
+    throw new Error(
+      bucketName === "foto-lapangan"
+        ? "Ukuran file maksimal 5MB."
+        : "Ukuran file maksimal 2MB."
+    );
+  }
+
+  const fileExt = file.name?.split(".").pop() || "jpg";
+  const uniqueSuffix = Math.random().toString(36).slice(2, 7);
+  const filePath = `${user.id}/${Date.now()}-${uniqueSuffix}.${fileExt}`;
+
+  const { error } = await supabase.storage
+    .from(bucketName)
+    .upload(filePath, file);
+
+  if (error) throw new Error("Gagal mengunggah file: " + error.message);
+
+  if (bucketName === "foto-lapangan") {
+    const { data } = supabase.storage.from(bucketName).getPublicUrl(filePath);
+    return data.publicUrl;
+  }
+
+  return filePath;
+}
+
+// =====================================================
+// HELPER BUKTI BAYAR: SIGNED URL (PRIVAT)
+// =====================================================
+export async function getBuktiBayarSignedUrl(filePath, expiresInSeconds = 3600) {
+  if (!filePath) return null;
+  if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
+    return filePath;
+  }
+
+  const { data, error } = await supabase.storage
+    .from("bukti-pembayaran")
+    .createSignedUrl(filePath, expiresInSeconds);
+
+  if (error || !data?.signedUrl) {
+    return null;
+  }
+
+  return data.signedUrl;
 }

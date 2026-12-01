@@ -22,6 +22,16 @@ export default function BookingLapanganPage() {
 
   const [sumberLapangan, setSumberLapangan] = useState(daftarLapangan);
   const [isLoadingLapangan, setIsLoadingLapangan] = useState(true);
+  const [occupiedSlots, setOccupiedSlots] = useState([]);
+  const [loadingJadwal, setLoadingJadwal] = useState(false);
+
+  const UUID_MAP = {
+    "1": "a1111111-aaaa-1111-aaaa-111111111111",
+    "2": "a2222222-aaaa-2222-aaaa-222222222222",
+    "3": "a3333333-aaaa-3333-aaaa-333333333333",
+    "4": "a4444444-aaaa-4444-aaaa-444444444444",
+    "5": "a5555555-aaaa-5555-aaaa-555555555555",
+  };
 
   const [unit, setUnit] = useState("");
   const [tanggal, setTanggal] = useState("");
@@ -74,9 +84,55 @@ export default function BookingLapanganPage() {
     fetchLapangans();
   }, []);
 
-  const lapangan = sumberLapangan.find(
+  const dbParamId = UUID_MAP[String(params.id)] || String(params.id);
+  const staticMatch = daftarLapangan.find(
     (item) => String(item.id) === String(params.id)
   );
+  const lapangan =
+    sumberLapangan.find(
+      (item) =>
+        String(item.id) === dbParamId || String(item.id) === String(params.id)
+    ) ||
+    (staticMatch
+      ? sumberLapangan.find(
+          (item) =>
+            item.nama?.toLowerCase() === staticMatch.nama?.toLowerCase()
+        ) || staticMatch
+      : null);
+
+  const resolvedLapanganId = lapangan
+    ? UUID_MAP[String(lapangan.id)] || String(lapangan.id)
+    : dbParamId;
+
+  useEffect(() => {
+    if (!resolvedLapanganId || !tanggal || !resolvedLapanganId.includes("-")) {
+      setOccupiedSlots([]);
+      return;
+    }
+
+    let cancelled = false;
+    async function fetchJadwal() {
+      setLoadingJadwal(true);
+      try {
+        const res = await apiRequest(
+          `/jadwal?lapangan_id=${encodeURIComponent(resolvedLapanganId)}&tanggal=${encodeURIComponent(tanggal)}`
+        );
+        if (!cancelled && res.success && Array.isArray(res.data)) {
+          setOccupiedSlots(res.data);
+        }
+      } catch (err) {
+        console.warn("Gagal memuat jadwal terisi dari Supabase:", err.message);
+        if (!cancelled) setOccupiedSlots([]);
+      } finally {
+        if (!cancelled) setLoadingJadwal(false);
+      }
+    }
+
+    fetchJadwal();
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedLapanganId, tanggal]);
 
   const formatRupiah = (nominal) => {
     return `Rp ${Number(nominal || 0).toLocaleString("id-ID")}`;
@@ -166,9 +222,20 @@ export default function BookingLapanganPage() {
         },
       ];
 
-  const daftarJam = Array.from({ length: 15 }, (_, index) => {
-    return `${String(index + 8).padStart(2, "0")}:00`;
-  });
+  const jamBukaHour = Math.max(
+    0,
+    Math.min(23, parseInt(String(lapangan.jamBuka || "08:00").slice(0, 2), 10) || 8)
+  );
+  const rawTutupHour = parseInt(String(lapangan.jamTutup || "22:00").slice(0, 2), 10);
+  const jamTutupHour =
+    rawTutupHour === 0
+      ? 24
+      : Math.max(jamBukaHour + 1, Math.min(24, rawTutupHour || 22));
+
+  const daftarJam = Array.from(
+    { length: Math.max(1, jamTutupHour - jamBukaHour) },
+    (_, index) => `${String(jamBukaHour + index).padStart(2, "0")}:00`
+  );
 
   const daftarTanggal = Array.from({ length: 7 }, (_, index) => {
     const date = new Date();
@@ -216,8 +283,27 @@ export default function BookingLapanganPage() {
     return kategoriUnit.includes(filterCabor);
   });
 
-  const jamSudahDipesan = (indexUnit, indexJam) => {
-    return (indexUnit + indexJam) % 5 === 1;
+  const jamSudahDipesan = (_indexUnit, indexJam) => {
+    const slotMulai = daftarJam[indexJam];
+    if (!slotMulai) return true;
+
+    const [jamAngka] = slotMulai.split(":").map(Number);
+
+    if (tanggal === getTanggalHariIni()) {
+      const nowHour = new Date().getHours();
+      if (jamAngka <= nowHour) {
+        return true;
+      }
+    }
+
+    const slotSelesai = `${String(jamAngka + 1).padStart(2, "0")}:00`;
+
+    return occupiedSlots.some((slot) => {
+      const mulai = String(slot.jam_mulai || "").slice(0, 5);
+      const selesai = String(slot.jam_selesai || "").slice(0, 5);
+      if (!mulai || !selesai) return false;
+      return mulai < slotSelesai && selesai > slotMulai;
+    });
   };
 
   const cekKetersediaanDurasi = (
@@ -318,7 +404,7 @@ export default function BookingLapanganPage() {
     }
 
     const query = new URLSearchParams({
-      lapangan: String(lapangan.id),
+      lapangan: String(resolvedLapanganId),
       unit,
       tanggal,
       jam,
@@ -713,11 +799,18 @@ export default function BookingLapanganPage() {
 
                                 {isExpanded && (
                                   <div className="booking-schedule-enter mt-4">
-                                    <p className="mb-3 text-xs text-gray-500">
-                                      {isEnglish
-                                        ? "Select your preferred starting time."
-                                        : "Pilih jam mulai yang kamu inginkan."}
-                                    </p>
+                                    <div className="mb-3 flex items-center justify-between gap-2">
+                                      <p className="text-xs text-gray-500">
+                                        {isEnglish
+                                          ? "Select your preferred starting time."
+                                          : "Pilih jam mulai yang kamu inginkan."}
+                                      </p>
+                                      {loadingJadwal && (
+                                        <span className="text-[11px] font-medium text-[#E85002]">
+                                          {isEnglish ? "Checking slots..." : "Memeriksa jadwal..."}
+                                        </span>
+                                      )}
+                                    </div>
 
                                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                                       {daftarJamFilter.map((waktu) => {

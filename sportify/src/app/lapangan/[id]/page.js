@@ -92,9 +92,27 @@ export default function DetailLapangan() {
     }
   }, [id]);
 
-  const lapangan = sumberLapangan.find(
+  const UUID_MAP = {
+    "1": "a1111111-aaaa-1111-aaaa-111111111111",
+    "2": "a2222222-aaaa-2222-aaaa-222222222222",
+    "3": "a3333333-aaaa-3333-aaaa-333333333333",
+    "4": "a4444444-aaaa-4444-aaaa-444444444444",
+    "5": "a5555555-aaaa-5555-aaaa-555555555555",
+  };
+  const dbId = UUID_MAP[String(id)] || String(id);
+  const staticMatch = daftarLapangan.find(
     (item) => String(item.id) === String(id)
   );
+  const lapangan =
+    sumberLapangan.find(
+      (item) => String(item.id) === dbId || String(item.id) === String(id)
+    ) ||
+    (staticMatch
+      ? sumberLapangan.find(
+          (item) =>
+            item.nama?.toLowerCase() === staticMatch.nama?.toLowerCase()
+        ) || staticMatch
+      : null);
 
   const handleShareWA = () => {
     if (!lapangan || typeof window === "undefined") return;

@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useLanguage } from "@/components/LanguageProvider";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, uploadBerkas } from "@/lib/api";
 
 const kategoriOlahraga = [
     "Padel",
@@ -91,23 +91,32 @@ const initialForm = {
     deskripsi: "",
 };
 
-const bacaFile = (file) => {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-
-        reader.onload = () => resolve(reader.result);
-
-        reader.onerror = () =>
-            reject(new Error("Gagal membaca file gambar."));
-
-        reader.readAsDataURL(file);
-    });
-};
-
 export default function TambahLapanganPage() {
     const router = useRouter();
     const { language } = useLanguage();
     const isEnglish = language === "en";
+
+    useEffect(() => {
+        const token = localStorage.getItem("token");
+        if (!token) {
+            router.replace("/login?redirect=%2Fmitra%2Flapangan%2Ftambah");
+            return;
+        }
+        let user = {};
+        try {
+            user = JSON.parse(localStorage.getItem("sportify_user") || "{}");
+        } catch {
+            user = {};
+        }
+        const role = (
+            user.role ||
+            localStorage.getItem("sportify_role") ||
+            ""
+        ).toLowerCase();
+        if (role && !["mitra", "pemilik", "owner", "admin"].includes(role)) {
+            router.replace("/profile");
+        }
+    }, [router]);
 
     const [form, setForm] = useState(initialForm);
 
@@ -412,13 +421,13 @@ export default function TambahLapanganPage() {
         setLoading(true);
 
         try {
-            // Mengubah foto menjadi Data URL
-            const gambarUtamaData = gambarUtama
-                ? await bacaFile(gambarUtama)
+            // Unggah foto ke Supabase Storage (bukan Base64)
+            const gambarUtamaUrl = gambarUtama
+                ? await uploadBerkas(gambarUtama, "foto-lapangan")
                 : "";
 
-            const fotoData = await Promise.all(
-                fotoTambahan.map((file) => bacaFile(file))
+            const fotoUrls = await Promise.all(
+                fotoTambahan.map((file) => uploadBerkas(file, "foto-lapangan"))
             );
 
             // DATA UNIT DAN JADWAL
@@ -430,7 +439,7 @@ export default function TambahLapanganPage() {
                     jenisPermukaan: unit.jenisPermukaan,
 
                     gambar: unit.gambarFile
-                        ? await bacaFile(unit.gambarFile)
+                        ? await uploadBerkas(unit.gambarFile, "foto-lapangan")
                         : "",
 
                     jadwalMingguan: unit.jadwalMingguan.map(
@@ -448,6 +457,10 @@ export default function TambahLapanganPage() {
                 }))
             );
 
+            const jadwalBukaPertama = unitLapangan[0]?.jadwalMingguan?.find(
+                (j) => !j.tutupHari && j.buka && j.tutup
+            );
+
             // PAYLOAD VENUE
             const payload = {
                 nama: form.nama.trim(),
@@ -459,13 +472,17 @@ export default function TambahLapanganPage() {
 
                 harga: Number(form.harga),
 
+                jamBuka: jadwalBukaPertama?.buka || "08:00",
+                jamTutup: jadwalBukaPertama?.tutup || "22:00",
+
                 fasilitas: form.fasilitas,
 
                 deskripsi: form.deskripsi.trim(),
 
-                gambar: gambarUtamaData || fotoData[0] || "",
+                gambar: gambarUtamaUrl || fotoUrls[0] || "",
+                fotoUrl: gambarUtamaUrl || fotoUrls[0] || "",
 
-                foto: fotoData,
+                foto: fotoUrls,
 
                 unitLapangan: unitData,
             };

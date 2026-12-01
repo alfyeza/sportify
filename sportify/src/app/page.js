@@ -71,6 +71,25 @@ export default function Home() {
     return () => observer.disconnect();
   }, []);
 
+  // LAPANGAN DARI SUPABASE (FALLBACK KE STATIS)
+  const [liveLapangans, setLiveLapangans] = useState([]);
+
+  useEffect(() => {
+    const fetchLapangans = async () => {
+      try {
+        const res = await apiRequest("/lapangan?limit=12");
+        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setLiveLapangans(res.data);
+        }
+      } catch (error) {
+        console.warn("Fallback lapangan beranda:", error.message);
+      }
+    };
+    fetchLapangans();
+  }, []);
+
+  const sumberLapangan = liveLapangans.length > 0 ? liveLapangans : daftarLapangan;
+
   // CERITA PENGGUNA DARI API
   const [testimoniPengguna, setTestimoniPengguna] = useState([]);
   const [loadingCerita, setLoadingCerita] = useState(true);
@@ -85,7 +104,7 @@ export default function Home() {
           : [];
 
         const ceritaDisetujui = data
-          .filter((item) => item.status === "approved")
+          .filter((item) => !item.status || item.status === "approved")
           .sort(
             (a, b) =>
               new Date(b.tanggal).getTime() -
@@ -182,7 +201,7 @@ export default function Home() {
   const artikelTerbaru = daftarArtikel.slice(0, 3);
 
   const getImageForCategory = (nama) => {
-    const match = daftarLapangan.find((lapangan) => {
+    const match = sumberLapangan.find((lapangan) => {
       const kategori = Array.isArray(lapangan.kategori)
         ? lapangan.kategori
         : [lapangan.kategori];
@@ -195,8 +214,8 @@ export default function Home() {
     return match?.gambar || null;
   };
 
-  const lapanganUnggulan = daftarLapangan.slice(0, 8);
-  const heroImage = daftarLapangan[0]?.gambar;
+  const lapanganUnggulan = sumberLapangan.slice(0, 8);
+  const heroImage = sumberLapangan[0]?.gambar;
 
   return (
     <>
@@ -259,7 +278,7 @@ export default function Home() {
 
                 <div className="transition duration-300 hover:-translate-y-1">
                   <p className="text-2xl font-extrabold text-primary dark:text-green-400 md:text-3xl">
-                    {daftarLapangan.length}+
+                    {sumberLapangan.length}+
                   </p>
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 md:text-sm">
                     {isEnglish ? "Sports Venues" : "Pilihan Lapangan"}
@@ -321,7 +340,7 @@ export default function Home() {
                     {isEnglish ? "Explore" : "Jelajahi"}
                   </p>
                   <p className="mt-1 text-lg font-bold">
-                    {daftarLapangan.length}+{" "}
+                    {sumberLapangan.length}+{" "}
                     <span className="text-sm font-normal">
                       {isEnglish ? "Venues" : "Lapangan"}
                     </span>
@@ -424,9 +443,9 @@ export default function Home() {
         {/* PROMO BANNER */}
         <section className="px-5 pb-20 md:px-10">
           <div className="promo-banner relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-primary">
-            {daftarLapangan[0]?.gambar && (
+            {sumberLapangan[0]?.gambar && (
               <img
-                src={daftarLapangan[0].gambar}
+                src={sumberLapangan[0].gambar}
                 alt="Sportify promotion"
                 className="absolute inset-0 h-full w-full object-cover transition duration-700 hover:scale-105"
               />
