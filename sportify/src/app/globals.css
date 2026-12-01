@@ -3006,3 +3006,118 @@ html.dark .liquid-navbar button {
   position: relative;
   z-index: 2;
 }
+
+/* ========================================
+   SPORTIFY - DARK MODE TEXT CONTRAST FIX
+   Hanya memperbaiki warna teks.
+   Tidak mengubah layout, ukuran, animasi,
+   maupun struktur halaman.
+======================================== */
+
+html.dark {
+  --text-main: #F9F9F9;
+  --text-secondary: #D0D0D0;
+  --text-muted: #BDBDBD;
+  --input-text: #F9F9F9;
+}
+
+/* ========================================
+   WARNA AKSEN
+   Mengubah aksen hijau menjadi oranye terang
+   agar lebih mudah dibaca di background gelap.
+======================================== */
+
+html.dark .text-primary,
+html.dark .text-secondary,
+html.dark .text-green-300,
+html.dark .text-green-400,
+html.dark .text-emerald-300,
+html.dark .text-emerald-400,
+html.dark .text-lime-300,
+html.dark .text-lime-400,
+html.dark .dark\:text-primary,
+html.dark .dark\:text-secondary,
+html.dark .dark\:text-green-300,
+html.dark .dark\:text-green-400,
+html.dark .dark\:text-emerald-300,
+html.dark .dark\:text-emerald-400,
+html.dark .dark\:text-lime-300,
+html.dark .dark\:text-lime-400 {
+  color: #FF985F !important;
+}
+
+/* ========================================
+   WARNA TEKS ABU-ABU
+   Mencegah tulisan terlalu gelap.
+======================================== */
+
+html.dark .text-gray-400,
+html.dark .text-gray-500,
+html.dark .text-gray-600,
+html.dark .dark\:text-gray-400,
+html.dark .dark\:text-gray-500,
+html.dark .dark\:text-gray-600 {
+  color: #C2C2C2 !important;
+}
+
+/* ========================================
+   TEKS PADA KOMPONEN
+======================================== */
+
+html.dark .liquid-navbar,
+html.dark .liquid-mobile-menu,
+html.dark .liquid-card,
+html.dark .liquid-info-card,
+html.dark .liquid-auth-card,
+html.dark .liquid-about-card,
+html.dark .liquid-booking-card,
+html.dark .liquid-booking-page-card,
+html.dark .liquid-empty-state,
+html.dark .liquid-review-item,
+html.dark .liquid-unit-card,
+html.dark table {
+  color: #F9F9F9;
+}
+
+/* ========================================
+   INPUT, TEXTAREA, DAN SELECT
+======================================== */
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  color: #F9F9F9 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #BDBDBD !important;
+}
+
+html.dark select option {
+  background-color: #333333;
+  color: #F9F9F9;
+}
+
+/* ========================================
+   TEKS PUTIH
+   Mempertahankan warna putih pada tombol,
+   banner, dan overlay gambar.
+======================================== */
+
+html.dark .text-white,
+html.dark .dark\:text-white {
+  color: #FFFFFF !important;
+}
+
+/* ========================================
+   NAVBAR
+   Warna aktif dan hover menjadi oranye.
+======================================== */
+
+html.dark .liquid-navbar .sportify-nav-link:hover,
+html.dark .liquid-mobile-menu .sportify-nav-link:hover,
+html.dark .liquid-navbar .sportify-nav-link-active,
+html.dark .liquid-mobile-menu .sportify-nav-link-active {
+  color: #FF985F !important;
+}
